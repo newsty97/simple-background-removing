@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Removedor de Fondo de Imágenes</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        font-family: "Inter", sans-serif;
+      }
+      /* Estilo para el canvas para que se vea como un tablero de ajedrez (transparencia) */
+      #resultCanvas {
+        background-image: linear-gradient(45deg, #ccc 25%, transparent 25%),
+          linear-gradient(-45deg, #ccc 25%, transparent 25%),
+          linear-gradient(45deg, transparent 75%, #ccc 75%),
+          linear-gradient(-45deg, transparent 75%, #ccc 75%);
+        background-size: 20px 20px;
+        background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        cursor: crosshair;
+      }
+      .loader {
+        border: 5px solid #f3f3f3;
+        border-top: 5px solid #3498db;
+        border-radius: 50%;
+        width: 50px;
+        height: 50px;
+        animation: spin 1s linear infinite;
+      }
+      @keyframes spin {
+        0% {
+          transform: rotate(0deg);
+        }
+        100% {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+  </head>
+  <body
+    class="bg-gray-100 text-gray-800 flex items-center justify-center min-h-screen p-4"
+  >
+    <div class="w-full max-w-4xl bg-white rounded-2xl shadow-xl p-6 md:p-8">
+      <div class="text-center mb-6">
+        <h1 class="text-3xl md:text-4xl font-bold text-gray-900">
+          Removedor de Fondo de Imágenes
+        </h1>
+        <p class="text-gray-600 mt-2">
+          Sube una imagen, haz clic en el color que deseas eliminar y descarga
+          el resultado en PNG.
+        </p>
+      </div>
+
+      <!-- Área de carga de imagen -->
+      <div
+        id="uploadArea"
+        class="border-2 border-dashed border-gray-300 rounded-xl p-8 text-center cursor-pointer hover:border-blue-500 hover:bg-gray-50 transition-all"
+      >
+        <input
+          type="file"
+          id="imageLoader"
+          class="hidden"
+          accept="image/jpeg, image/jpg"
+        />
+        <svg
+          class="mx-auto h-12 w-12 text-gray-400"
+          stroke="currentColor"
+          fill="none"
+          viewBox="0 0 48 48"
+          aria-hidden="true"
+        >
+          <path
+            d="M28 8H12a4 4 0 00-4 4v20m32-12v8m0 0v8a4 4 0 01-4 4H12a4 4 0 01-4-4v-4m32-4l-3.172-3.172a4 4 0 00-5.656 0L28 28M8 32l9.172-9.172a4 4 0 015.656 0L28 28m0 0l4 4m4-24h8m-4-4v8"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <p class="mt-2 text-sm text-gray-600">
+          <span class="font-semibold text-blue-600"
+            >Haz clic para subir un archivo</span
+          >
+          o arrástralo aquí.
+        </p>
+        <p class="text-xs text-gray-500 mt-1">Solo archivos JPG</p>
+      </div>
+
+      <!-- Área de edición y resultado -->
+      <div id="editorArea" class="hidden mt-6">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+          <!-- Imagen Original -->
+          <div class="text-center">
+            <h2 class="text-xl font-semibold mb-2">Original</h2>
+            <div class="bg-gray-200 rounded-lg overflow-hidden shadow-inner">
+              <img
+                id="originalImage"
+                src="#"
+                alt="Imagen Original"
+                class="max-w-full max-h-96 mx-auto"
+              />
+            </div>
+          </div>
+          <!-- Resultado -->
+          <div class="text-center">
+            <h2 class="text-xl font-semibold mb-2">Resultado (PNG)</h2>
+            <div
+              class="bg-white rounded-lg overflow-hidden shadow-inner inline-block"
+            >
+              <canvas id="resultCanvas" class="max-w-full max-h-96"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Controles -->
+        <div class="mt-6 bg-gray-50 p-4 rounded-lg border">
+          <h3 class="text-lg font-medium text-center mb-3">
+            Controles de Edición
+          </h3>
+          <div
+            id="controls"
+            class="flex flex-col md:flex-row items-center justify-center gap-6"
+          >
+            <div>
+              <label
+                for="tolerance"
+                class="block text-sm font-medium text-gray-700 text-center"
+                >Tolerancia: <span id="toleranceValue">20</span></label
+              >
+              <input
+                id="tolerance"
+                type="range"
+                min="0"
+                max="200"
+                value="20"
+                class="w-48 md:w-64 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
+              />
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-medium">Color a eliminar:</span>
+              <div
+                id="colorPreview"
+                class="w-8 h-8 rounded-full border-2 border-gray-300 bg-gray-400"
+              ></div>
+            </div>
+          </div>
+          <p class="text-xs text-gray-500 text-center mt-3">
+            Haz clic en la imagen de la derecha para seleccionar el color de
+            fondo.
+          </p>
+        </div>
+
+        <!-- Botones de Acción -->
+        <div
+          class="mt-6 flex flex-col sm:flex-row justify-center items-center gap-4"
+        >
+          <button
+            id="downloadButton"
+            class="w-full sm:w-auto bg-blue-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-blue-700 transition-all shadow-md disabled:bg-gray-400 disabled:cursor-not-allowed"
+            disabled
+          >
+            Descargar PNG
+          </button>
+          <button
+            id="resetButton"
+            class="w-full sm:w-auto bg-gray-200 text-gray-800 font-bold py-3 px-6 rounded-lg hover:bg-gray-300 transition-all"
+          >
+            Cargar otra imagen
+          </button>
+        </div>
+      </div>
+
+      <!-- Mensaje de Carga -->
+      <div
+        id="loader"
+        class="hidden items-center justify-center flex-col text-center mt-8"
+      >
+        <div class="loader"></div>
+        <p class="mt-4 text-gray-600 font-medium">Procesando imagen...</p>
+      </div>
+    </div>
+
+    <script>
+      // --- Elementos del DOM ---
+      const imageLoader = document.getElementById("imageLoader");
+      const uploadArea = document.getElementById("uploadArea");
+      const editorArea = document.getElementById("editorArea");
+      const originalImage = document.getElementById("originalImage");
+      const resultCanvas = document.getElementById("resultCanvas");
+      const toleranceSlider = document.getElementById("tolerance");
+      const toleranceValue = document.getElementById("toleranceValue");
+      const colorPreview = document.getElementById("colorPreview");
+      const downloadButton = document.getElementById("downloadButton");
+      const resetButton = document.getElementById("resetButton");
+      const loader = document.getElementById("loader");
+
+      const ctx = resultCanvas.getContext("2d");
+      let originalImageData = null;
+      let targetColor = { r: 255, g: 255, b: 255 }; // Color inicial: blanco
+      let imageLoaded = false;
+
+      // --- Lógica de Carga de Imagen ---
+
+      // Abrir selector de archivos al hacer clic en el área
+      uploadArea.addEventListener("click", () => imageLoader.click());
+
+      // Manejar arrastrar y soltar
+      uploadArea.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        uploadArea.classList.add("border-blue-500", "bg-gray-50");
+      });
+      uploadArea.addEventListener("dragleave", () => {
+        uploadArea.classList.remove("border-blue-500", "bg-gray-50");
+      });
+      uploadArea.addEventListener("drop", (e) => {
+        e.preventDefault();
+        uploadArea.classList.remove("border-blue-500", "bg-gray-50");
+        const files = e.dataTransfer.files;
+        if (files.length > 0) {
+          handleImage(files[0]);
+        }
+      });
+
+      // Manejar selección de archivo
+      imageLoader.addEventListener("change", (e) => {
+        if (e.target.files.length > 0) {
+          handleImage(e.target.files[0]);
+        }
+      });
+
+      function handleImage(file) {
+        if (!file.type.startsWith("image/jpeg")) {
+          alert("Por favor, sube un archivo JPG.");
+          return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            // Configurar el canvas y la imagen
+            resultCanvas.width = img.width;
+            resultCanvas.height = img.height;
+            ctx.drawImage(img, 0, 0);
+
+            originalImage.src = e.target.result;
+            originalImageData = ctx.getImageData(
+              0,
+              0,
+              resultCanvas.width,
+              resultCanvas.height
+            );
+
+            // Mostrar área de edición y ocultar área de carga
+            uploadArea.classList.add("hidden");
+            editorArea.classList.remove("hidden");
+            imageLoaded = true;
+
+            // Por defecto, se selecciona el color de la esquina superior izquierda
+            const pixelData = ctx.getImageData(0, 0, 1, 1).data;
+            targetColor = { r: pixelData[0], g: pixelData[1], b: pixelData[2] };
+            updateColorPreview();
+            removeBackground();
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      // --- Lógica de Edición ---
+
+      // Selector de color al hacer clic en el canvas
+      resultCanvas.addEventListener("click", (e) => {
+        if (!imageLoaded) return;
+
+        const rect = resultCanvas.getBoundingClientRect();
+        // Ajustar coordenadas del clic a la escala del canvas
+        const scaleX = resultCanvas.width / rect.width;
+        const scaleY = resultCanvas.height / rect.height;
+        const x = (e.clientX - rect.left) * scaleX;
+        const y = (e.clientY - rect.top) * scaleY;
+
+        const pixelData = ctx.getImageData(x, y, 1, 1).data;
+        targetColor = { r: pixelData[0], g: pixelData[1], b: pixelData[2] };
+
+        updateColorPreview();
+        removeBackground();
+      });
+
+      // Actualizar al mover el slider de tolerancia
+      toleranceSlider.addEventListener("input", () => {
+        toleranceValue.textContent = toleranceSlider.value;
+        if (imageLoaded) {
+          removeBackground();
+        }
+      });
+
+      function updateColorPreview() {
+        colorPreview.style.backgroundColor = `rgb(${targetColor.r}, ${targetColor.g}, ${targetColor.b})`;
+      }
+
+      // Función principal para eliminar el fondo
+      function removeBackground() {
+        if (!originalImageData) return;
+
+        loader.style.display = "flex"; // Mostrar loader
+        editorArea.classList.add("hidden");
+
+        // Usar setTimeout para permitir que la UI se actualice y muestre el loader
+        setTimeout(() => {
+          const newImageData = new ImageData(
+            new Uint8ClampedArray(originalImageData.data),
+            originalImageData.width,
+            originalImageData.height
+          );
+          const data = newImageData.data;
+          const tolerance = parseInt(toleranceSlider.value);
+
+          for (let i = 0; i < data.length; i += 4) {
+            const r = data[i];
+            const g = data[i + 1];
+            const b = data[i + 2];
+
+            // Calcular la "distancia" de color. Una forma simple es la suma de diferencias.
+            const distance = Math.sqrt(
+              Math.pow(r - targetColor.r, 2) +
+                Math.pow(g - targetColor.g, 2) +
+                Math.pow(b - targetColor.b, 2)
+            );
+
+            if (distance <= tolerance) {
+              // Hacer el píxel transparente
+              data[i + 3] = 0;
+            }
+          }
+
+          ctx.putImageData(newImageData, 0, 0);
+          downloadButton.disabled = false;
+
+          loader.style.display = "none"; // Ocultar loader
+          editorArea.classList.remove("hidden");
+        }, 50); // Pequeño retraso
+      }
+
+      // --- Lógica de Botones ---
+
+      // Botón de Descarga
+      downloadButton.addEventListener("click", () => {
+        const link = document.createElement("a");
+        link.download = "imagen-sin-fondo.png";
+        link.href = resultCanvas.toDataURL("image/png");
+        link.click();
+      });
+
+      // Botón de Reinicio
+      resetButton.addEventListener("click", () => {
+        // Restablecer estado inicial
+        imageLoader.value = "";
+        imageLoaded = false;
+        originalImageData = null;
+        originalImage.src = "#";
+        ctx.clearRect(0, 0, resultCanvas.width, resultCanvas.height);
+        downloadButton.disabled = true;
+        toleranceSlider.value = 20;
+        toleranceValue.textContent = "20";
+        targetColor = { r: 255, g: 255, b: 255 };
+        updateColorPreview();
+
+        editorArea.classList.add("hidden");
+        uploadArea.classList.remove("hidden");
+      });
+    </script>
+  </body>
+</html>
